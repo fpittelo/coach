@@ -52,52 +52,35 @@ jobs:
           python-version: "3.11"
           cache: "pip"
 
-      - name: Install dependencies
-        run: |
-          python -m pip install --upgrade pip
-          pip install .[dev]
+      - name: Install pinned uv 0.11.17
+        run: python -m pip install "uv==0.11.17"
+
+      - name: Sync frozen runtime+dev environment
+        run: uv sync --frozen --extra dev
 
       - name: Run Ruff Linter
-        run: |
-          ruff check .
+        run: uv run --frozen --extra dev ruff check .
 
       - name: Run Black Formatter Check
-        run: |
-          black --check .
+        run: uv run --frozen --extra dev black --check .
 
       - name: Run isort Import Order Check
-        run: |
-          isort --check-only .
+        run: uv run --frozen --extra dev isort --check-only .
 
       - name: Run MyPy Strict Type Check
-        run: |
-          mypy --strict src/coach_mcp
+        run: uv run --frozen --extra dev mypy --strict src/coach_mcp
 
       - name: Run Pytest Test Suite
-        run: |
-          pytest -v -W error --cov=src/coach_mcp tests/
+        run: uv run --frozen --extra dev pytest -W error --cov=src/coach_mcp --cov-fail-under=80 tests/
 
       - name: Run pip-audit Dependency Vulnerability Scan
-        # Audits the LOCKED closure (uv.lock), not a fresh resolution:
-        # project-path mode (`pip-audit --strict .`) re-resolves from
-        # pyproject.toml at audit time and audited mcp 2.3.0 / pyjwt 2.15.1
-        # while the lock carried mcp 2.1.1 / pyjwt 2.13.0, so 14 PYSEC
-        # advisories against pyjwt 2.13.0 passed unnoticed (closure-drift
-        # gap, #105). --frozen pins the export to the committed lock;
-        # --no-emit-project excludes coach-mcp itself (not on PyPI, would
-        # fail --strict); the OSV source covers PYSEC/GHSA advisories beyond
-        # the PyPI feed. Export goes to $RUNNER_TEMP so the workspace stays
-        # clean for the Docker build step.
-        #
-        # uv is version-pinned (0.11.17) per the repo's pinning discipline
-        # (gitleaks is SHA-pinned above): 0.11.17 is the uv toolchain used
-        # locally to maintain uv.lock (lock revision 3), so the CI audit
-        # reads the lock with the same uv version that produced it. An
-        # unpinned `pip install uv` would drift across runner runs (#113).
+        # Audits the frozen runtime+dev closure (uv.lock), not a fresh
+        # resolution: --frozen pins the export to the committed lock;
+        # --no-emit-project excludes coach-mcp itself; OSV covers PYSEC/GHSA.
+        # Zero findings required, no ignore list.
         run: |
-          python -m pip install "uv==0.11.17"
-          uv export --frozen --format requirements-txt --no-hashes --no-emit-project -o "$RUNNER_TEMP/locked-requirements.txt"
-          pip-audit --strict -s osv --no-deps -r "$RUNNER_TEMP/locked-requirements.txt"
+          uv export --frozen --extra dev --format requirements-txt --no-hashes --no-emit-project -o "$RUNNER_TEMP/locked-requirements.txt"
+          uv run --frozen --extra dev pip-audit --strict -s osv --no-deps -r "$RUNNER_TEMP/locked-requirements.txt"
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v4
@@ -107,6 +90,19 @@ jobs:
         with:
           context: .
           push: false
+          load: true
           tags: coach-mcp:test
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+      - name: Export frozen runtime requirements
+        run: |
+          uv export --frozen --no-dev --format requirements-txt --no-hashes --no-emit-project -o "$RUNNER_TEMP/runtime-requirements.txt"
+
+      - name: Verify image matches frozen runtime closure
+        run: |
+          docker run --rm --entrypoint python coach-mcp:test -c 'import importlib.metadata, json; print(json.dumps({(d.metadata["Name"] or "").lower().replace("_", "-"): d.version for d in importlib.metadata.distributions(path=["/app/site-packages"])}))' > "$RUNNER_TEMP/installed-packages.json"
+          uv run --frozen --extra dev python scripts/verify_runtime_closure.py "$RUNNER_TEMP/runtime-requirements.txt" "$RUNNER_TEMP/installed-packages.json"
+
+      - name: Smoke-test image (stdio, SSE, streamable HTTP health)
+        run: bash scripts/smoke_image.sh coach-mcp:test

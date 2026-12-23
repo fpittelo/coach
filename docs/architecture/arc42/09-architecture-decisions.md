@@ -24,3 +24,13 @@
   decisions reference the consumer's authoritative STRIDE model
   ([coach-web `docs/security.md`](https://github.com/fpittelo/coach-web/blob/main/docs/security.md))
   as the interim SSOT.
+
+## Cross-cutting and security documentation
+
+- [03 — Cross-cutting concepts and security (partial/draft)](03-cross-cutting-and-security.md):
+  deliberately **partial/draft** (2026-12-23, #136), covering only §1 (trust
+  boundaries, bearer auth, nLPD/health data, secrets, frozen gates) and §3
+  (residual risks, dev-mode warning, unused SDK client paths, consumer-owned
+  controls, dependency/documentation debt). It is **not** an existing §3
+  baseline; full arc42 adoption is tracked by #138, and #137 later updates
+  `03-cross-cutting-and-security.md` for DV/DoD gates.

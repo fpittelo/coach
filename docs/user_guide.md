@@ -180,34 +180,23 @@ Two ways to run the server:
 
 ### 4.1 Local development (stdio)
 
-#### Using `uv` (recommended)
+#### Using `uv` (pinned, frozen environment)
+
+Install the pinned `uv` toolchain (0.11.17), then sync and run the frozen
+runtime+dev environment:
 
 ```bash
 # Clone the repository
 git clone https://github.com/fpittelo/coach.git
 cd coach
 
-# Create virtual environment and install
-uv venv --python 3.11
-source .venv/bin/activate
-uv pip install -e ".[dev]"
+# Install pinned uv and sync the frozen environment
+python -m pip install "uv==0.11.17"
+uv sync --frozen --extra dev
 
 # Run the server (stdio)
-INTERVALS_API_KEY="your_api_key" INTERVALS_ATHLETE_ID="0" coach-mcp
-```
-
-#### Using `pip`
-
-```bash
-python -m venv .venv
-source .venv/bin/activate
-pip install -e ".[dev]"
-
-# Run via installed CLI
-coach-mcp
-
-# Or run the module directly
-python -m coach_mcp.server
+INTERVALS_API_KEY="your_api_key" INTERVALS_ATHLETE_ID="0" \
+  uv run --frozen --extra dev coach-mcp
 ```
 
 #### Ad-hoc container run (optional)
@@ -224,10 +213,10 @@ docker run -i --rm \
 
 ```bash
 # Run linting
-ruff check .
+uv run --frozen --extra dev ruff check .
 
 # Run tests
-pytest -v --cov=src/coach_mcp tests/
+uv run --frozen --extra dev pytest -W error --cov=src/coach_mcp --cov-fail-under=80 tests/
 ```
 
 ### 4.2 Production topology on VIDAR (sidecar, no host ports)
@@ -331,11 +320,18 @@ Edit your `claude_desktop_config.json`:
 
 #### Local Python stdio
 
+Replace `/path/to/coach` with the local clone path; no `.venv` activation is
+required.
+
 ```json
 {
   "mcpServers": {
     "coach": {
-      "command": "coach-mcp",
+      "command": "uv",
+      "args": [
+        "--directory", "/path/to/coach",
+        "run", "--frozen", "--extra", "dev", "coach-mcp"
+      ],
       "env": {
         "INTERVALS_API_KEY": "your_api_key_here",
         "INTERVALS_ATHLETE_ID": "0",
@@ -379,8 +375,11 @@ Add the server to your `opencode.json` (typically in `~/.config/opencode/opencod
 {
   "mcpServers": {
     "coach": {
-      "command": "coach-mcp",
-      "args": [],
+      "command": "uv",
+      "args": [
+        "--directory", "/path/to/coach",
+        "run", "--frozen", "--extra", "dev", "coach-mcp"
+      ],
       "env": {
         "INTERVALS_API_KEY": "your_api_key_here",
         "INTERVALS_ATHLETE_ID": "0",
@@ -404,7 +403,11 @@ Most generic MCP clients accept the same `command` + `env` stdio configuration a
 {
   "mcpServers": {
     "coach": {
-      "command": "coach-mcp",
+      "command": "uv",
+      "args": [
+        "--directory", "/path/to/coach",
+        "run", "--frozen", "--extra", "dev", "coach-mcp"
+      ],
       "env": {
         "INTERVALS_API_KEY": "your_api_key_here",
         "INTERVALS_ATHLETE_ID": "0",
@@ -642,7 +645,7 @@ Cooldown
 - When debugging, capture `stderr` separately:
 
 ```bash
-coach-mcp 2> coach-mcp.log
+uv run --frozen --extra dev coach-mcp 2> coach-mcp.log
 ```
 
 ### 8.4 Docker networking
@@ -670,7 +673,7 @@ coach-mcp 2> coach-mcp.log
 - **Use `.env` files** for local development, but never commit secrets.
 - **Pin image tags** in production (`ghcr.io/fpittelo/coach:prod` or a SHA) instead of `latest`.
 - **Run as non-root** in containers; the image already uses `UID 10001`.
-- **Keep dependencies updated** by rebuilding the image after `pyproject.toml` changes.
+- **Keep dependencies updated** by regenerating `uv.lock` with pinned uv 0.11.17 (`uv lock`) after any `pyproject.toml` or dependency change, reviewing the lock diff, and only then rebuilding the image.
 - **Monitor rate-limit headers** returned by Intervals.icu (`X-RateLimit-Remaining`) if building automation.
 
 ---
@@ -679,10 +682,10 @@ coach-mcp 2> coach-mcp.log
 
 ```bash
 # Local stdio
-coach-mcp
+uv run --frozen --extra dev coach-mcp
 
 # Local HTTP
-coach-mcp   # with MCP_TRANSPORT=streamable_http
+uv run --frozen --extra dev coach-mcp   # with MCP_TRANSPORT=streamable_http
 
 # Docker stdio (dev-lane tag)
 docker run -i --rm -e INTERVALS_API_KEY=... ghcr.io/fpittelo/coach:dev
@@ -691,8 +694,8 @@ docker run -i --rm -e INTERVALS_API_KEY=... ghcr.io/fpittelo/coach:dev
 # ghcr.io/fpittelo/coach@sha256:… — consumed via the coach-web lane compose
 
 # Lint & test
-ruff check .
-pytest -v --cov=src/coach_mcp tests/
+uv run --frozen --extra dev ruff check .
+uv run --frozen --extra dev pytest -W error --cov=src/coach_mcp --cov-fail-under=80 tests/
 ```
 
 ---

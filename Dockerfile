@@ -12,13 +12,15 @@ RUN apt-get update && \
     apt-get install -y --no-install-recommends gcc python3-dev && \
     rm -rf /var/lib/apt/lists/*
 
-COPY pyproject.toml .
-COPY README.md .
-COPY src/ ./src/
+RUN python -m pip install --no-cache-dir "uv==0.11.17"
 
-RUN pip install --no-cache-dir build && \
-    python -m build --wheel && \
-    pip install --no-cache-dir --target=/install/wheels dist/*.whl
+COPY pyproject.toml uv.lock ./
+
+# Install exclusively the frozen runtime-only closure from uv.lock (no dev extras).
+RUN uv export --frozen --no-dev --format requirements-txt --no-hashes --no-emit-project \
+        -o /build/runtime-requirements.txt && \
+    uv pip install --no-deps --python /usr/local/bin/python \
+        --target /install/site-packages -r /build/runtime-requirements.txt
 
 # Stage 2: Final minimal runtime stage
 FROM python:3.11-slim AS runtime
@@ -46,8 +48,8 @@ RUN groupadd -g 10001 coach && \
 
 WORKDIR /app
 
-# Copy installed site-packages from builder
-COPY --from=builder --chown=coach:coach /install/wheels /app/site-packages
+# Copy frozen runtime site-packages from builder
+COPY --from=builder --chown=coach:coach /install/site-packages /app/site-packages
 COPY --chown=coach:coach src/ /app/src/
 
 ENV PATH="/app/site-packages/bin:${PATH}" \
