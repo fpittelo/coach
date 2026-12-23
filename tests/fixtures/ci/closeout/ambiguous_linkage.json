@@ -1,0 +1,18 @@
+{
+  "extends": "green_full",
+  "closing_issues": {
+    "12": {
+      "totalCount": 2,
+      "nodes": [
+        {
+          "number": 42,
+          "repository": {"name": "coach", "owner": {"login": "fpittelo"}}
+        },
+        {
+          "number": 43,
+          "repository": {"name": "coach", "owner": {"login": "fpittelo"}}
+        }
+      ]
+    }
+  }
+}

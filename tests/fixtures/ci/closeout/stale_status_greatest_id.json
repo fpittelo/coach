@@ -1,0 +1,19 @@
+{
+  "extends": "green_full",
+  "statuses": [
+    {
+      "id": 9002,
+      "state": "success",
+      "context": "deep-validation",
+      "target_url": "https://github.com/fpittelo/coach/actions/runs/500/attempts/1",
+      "description": "deep-validation success"
+    },
+    {
+      "id": 9003,
+      "state": "pending",
+      "context": "deep-validation",
+      "target_url": "https://github.com/fpittelo/coach/actions/runs/500/attempts/1",
+      "description": "deep-validation pending"
+    }
+  ]
+}

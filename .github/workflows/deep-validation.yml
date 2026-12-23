@@ -1,0 +1,174 @@
+name: Deep Validation
+
+# Durable deep-validation signal (MADR-0028, #137). Signal, not a merge gate:
+# it must not be added to branch-protection required checks. Every job enforces
+# the allowed trigger refs. Status writers are isolated from checkout and
+# repository code.
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+
+jobs:
+  preflight:
+    name: Resolve validated SHA
+    runs-on: ubuntu-24.04
+    if: ${{ github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v') }}
+    permissions:
+      contents: read
+    outputs:
+      sha: ${{ steps.resolve.outputs.sha }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Resolve ref to a main commit
+        id: resolve
+        env:
+          REF: ${{ github.ref }}
+        run: |
+          set -euo pipefail
+          sha="$(python3 -B scripts/ci/dv_status.py resolve-ref --git-dir "$PWD" --ref "$REF")"
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+
+  record-pending:
+    name: Publish pending deep-validation status
+    needs: preflight
+    runs-on: ubuntu-24.04
+    if: ${{ github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v') }}
+    permissions:
+      statuses: write
+    steps:
+      - name: Post pending commit status
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DV_CONTEXT: deep-validation
+          STATUS_SHA: ${{ needs.preflight.outputs.sha }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}/attempts/${{ github.run_attempt }}
+        run: |
+          set -euo pipefail
+          if [ -z "${STATUS_SHA}" ] || ! printf '%s' "${STATUS_SHA}" | grep -Eq '^[0-9a-f]{40}$'; then
+            echo "::error::invalid resolved SHA"
+            exit 1
+          fi
+          if ! gh api -X POST "repos/${GITHUB_REPOSITORY}/statuses/${STATUS_SHA}" \
+            -f state="pending" \
+            -f context="${DV_CONTEXT}" \
+            -f description="deep-validation pending" \
+            -f target_url="${RUN_URL}" >/dev/null; then
+            echo "::warning::could not publish pending deep-validation status"
+            exit 1
+          fi
+
+  docs-validation:
+    name: Docs validation (hardened container)
+    needs: record-pending
+    runs-on: ubuntu-24.04
+    if: ${{ github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v') }}
+    permissions:
+      contents: read
+    outputs:
+      validated_sha: ${{ steps.assert-sha.outputs.validated_sha }}
+    steps:
+      - name: Checkout validated SHA
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.preflight.outputs.sha }}
+          persist-credentials: false
+      - name: Assert checked-out SHA equals resolved SHA
+        id: assert-sha
+        env:
+          RESOLVED_SHA: ${{ needs.preflight.outputs.sha }}
+        run: |
+          set -euo pipefail
+          head_sha="$(git rev-parse HEAD)"
+          if [ "${head_sha}" != "${RESOLVED_SHA}" ]; then
+            echo "::warning::validated SHA does not equal resolved SHA"
+            exit 1
+          fi
+          echo "validated_sha=${head_sha}" >> "$GITHUB_OUTPUT"
+      - name: Pull digest-pinned docs validator
+        run: |
+          docker pull ghcr.io/fpittelo/harness-docs-validator@sha256:92770b9c4df72106912c195cb230ee66bb4267a5aa607b8d77cfdc981c3074ca
+      - name: Run docs validation in hardened container
+        run: |
+          docker run --rm \
+            --read-only \
+            --user 1000:1000 \
+            --cap-drop=ALL \
+            --security-opt no-new-privileges \
+            --network=none \
+            --memory=4g --memory-swap=4g \
+            --cpus=2.0 \
+            --tmpfs /tmp:noexec,nosuid,size=1g \
+            -v "$PWD:/workspace:ro" \
+            -w /workspace \
+            ghcr.io/fpittelo/harness-docs-validator@sha256:92770b9c4df72106912c195cb230ee66bb4267a5aa607b8d77cfdc981c3074ca \
+            python3 -B /workspace/scripts/ci/docs_validate.py /workspace
+
+  aggregate:
+    name: Aggregate fail-closed DV verdict
+    needs: [preflight, docs-validation]
+    runs-on: ubuntu-24.04
+    if: ${{ always() && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')) && needs.preflight.result == 'success' }}
+    permissions:
+      contents: read
+    outputs:
+      verdict: ${{ steps.verdict.outputs.verdict }}
+    steps:
+      - name: Checkout validated SHA
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.preflight.outputs.sha }}
+          persist-credentials: false
+      - name: Compute strict verdict from required DV jobs
+        id: verdict
+        env:
+          NEEDS_JSON: ${{ toJSON(needs) }}
+        run: |
+          set -euo pipefail
+          verdict="$(python3 -B scripts/ci/dv_status.py aggregate)"
+          echo "verdict=${verdict}" >> "$GITHUB_OUTPUT"
+
+  record-status:
+    name: Publish final deep-validation status
+    needs: [preflight, docs-validation, aggregate]
+    runs-on: ubuntu-24.04
+    if: ${{ always() && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')) && needs.preflight.result == 'success' }}
+    permissions:
+      statuses: write
+    steps:
+      - name: Post final commit status
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DV_CONTEXT: deep-validation
+          STATUS_SHA: ${{ needs.preflight.outputs.sha }}
+          VALIDATED_SHA: ${{ needs.docs-validation.outputs.validated_sha }}
+          VERDICT: ${{ needs.aggregate.outputs.verdict }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}/attempts/${{ github.run_attempt }}
+        run: |
+          set -euo pipefail
+          if [ -z "${STATUS_SHA}" ] || ! printf '%s' "${STATUS_SHA}" | grep -Eq '^[0-9a-f]{40}$'; then
+            echo "::warning::invalid resolved SHA; recorder fails without publishing"
+            exit 1
+          fi
+          if [ -z "${VALIDATED_SHA}" ] || [ "$STATUS_SHA" != "$VALIDATED_SHA" ]; then
+            echo "::warning::validated SHA does not equal status SHA; recorder fails without publishing"
+            exit 1
+          fi
+          overall="failure"
+          if [ "${VERDICT}" = "success" ]; then
+            overall="success"
+          fi
+          if ! gh api -X POST "repos/${GITHUB_REPOSITORY}/statuses/${STATUS_SHA}" \
+            -f state="${overall}" \
+            -f context="${DV_CONTEXT}" \
+            -f description="deep-validation ${overall}" \
+            -f target_url="${RUN_URL}" >/dev/null; then
+            echo "::warning::could not publish final deep-validation status"
+            exit 1
+          fi
