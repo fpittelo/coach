@@ -324,6 +324,35 @@ def test_ci_failed_job_is_red() -> None:
     assert verdict.all_green is False
 
 
+@pytest.mark.parametrize(
+    "fixture",
+    [
+        "ci_null_conclusion",
+        "ci_missing_conclusion",
+        "ci_malformed_conclusion",
+    ],
+)
+def test_ci_missing_or_malformed_run_conclusion_is_unknown(fixture: str) -> None:
+    verdict, api, _module = run_case(fixture)
+    assert verdict is not None
+    assert verdict.ci == "unknown"
+    assert verdict.all_green is False
+    assert len(api.writes) == 1
+    body = api.writes[0][2]
+    assert "ci=unknown" in body
+    assert "verdict=green" not in body
+
+
+def test_ci_missing_job_conclusion_is_unknown() -> None:
+    verdict, api, _module = run_case("ci_missing_job_conclusion")
+    assert verdict is not None
+    assert verdict.ci == "unknown"
+    assert verdict.all_green is False
+    assert len(api.writes) == 1
+    assert "ci=unknown" in api.writes[0][2]
+    assert "verdict=green" not in api.writes[0][2]
+
+
 def test_api_failure_marks_unknown_and_remains_report_only() -> None:
     verdict, api, _module = run_case("api_failure")
     assert verdict is not None

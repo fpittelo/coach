@@ -133,7 +133,13 @@ def main(argv: list[str] | None = None) -> int:
         return 1
     checked = "pinned files, relative links"
     if not args.no_mermaid:
-        checked += ", mermaid render"
+        root = Path(args.root)
+        blocks = sum(
+            len(extract_mermaid((root / name).read_text(encoding="utf-8")))
+            for name in PINNED_DOCS
+            if (root / name).is_file()
+        )
+        checked += f", mermaid render ({blocks} block(s))"
     print(f"PASS docs-validation: {checked}")
     return 0
 

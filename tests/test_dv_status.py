@@ -107,6 +107,9 @@ def test_aggregate_success_fixture(fixture: str) -> None:
         "unknown_dv_job.json",
         "malformed_missing_job.json",
         "sha_mismatch.json",
+        "skipped_before_sha.json",
+        "cancelled_before_sha.json",
+        "failed_before_sha.json",
     ],
 )
 def test_aggregate_fail_closed_fixtures(fixture: str) -> None:

@@ -6,6 +6,8 @@ import importlib.util
 from pathlib import Path
 from types import ModuleType
 
+import pytest
+
 REPO_ROOT = Path(__file__).resolve().parents[1]
 SCRIPT_PATH = REPO_ROOT / "scripts" / "ci" / "validate_workflow_policy.py"
 DV_PATH = REPO_ROOT / ".github" / "workflows" / "deep-validation.yml"
@@ -107,6 +109,92 @@ def test_ref_guards_reject_missing_or_wrong_refs() -> None:
         == []
     )
     assert module.validate_ref_guard("closeout", "closeout-signal", "always()")
+
+
+def test_ref_guards_are_complete_allowlisted_expressions() -> None:
+    module = _load_script()
+    base = "github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')"
+    always = f"always() && ({base})"
+    assert module.validate_ref_guard("dv", "preflight", base) == []
+    assert module.validate_ref_guard("dv", "record-status", always) == []
+    for guard in (
+        f"{base} || github.ref == 'refs/heads/feature'",
+        f"{always} || github.ref == 'refs/heads/feature'",
+        f"{base} && github.ref == 'refs/heads/feature'",
+        f"{base} || startsWith(github.ref, 'refs/tags/feature')",
+    ):
+        assert module.validate_ref_guard("dv", "preflight", guard)
+    for guard in (
+        "github.ref == 'refs/heads/main' || github.ref == 'refs/heads/feature'",
+        "github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')",
+        "github.ref == 'refs/heads/main' && github.ref == 'refs/heads/feature'",
+    ):
+        assert module.validate_ref_guard("closeout", "closeout-signal", guard)
+
+
+def test_extra_ref_clause_fails_policy() -> None:
+    module = _load_script()
+    dv, closeout, dv_script, closeout_script = _actual_texts()
+    base = "github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')"
+    extra = f"{base} || github.ref == 'refs/heads/feature'"
+    mutated = dv.replace(base, extra, 1)
+    errors = module.validate_policy(mutated, closeout, dv_script, closeout_script)
+    assert any("ref guard" in error for error in errors)
+
+    mutated_closeout = closeout.replace(
+        "github.ref == 'refs/heads/main'",
+        "github.ref == 'refs/heads/main' || github.ref == 'refs/heads/feature'",
+        1,
+    )
+    errors = module.validate_policy(dv, mutated_closeout, dv_script, closeout_script)
+    assert any("ref guard" in error for error in errors)
+
+
+@pytest.mark.parametrize(
+    "mutation",
+    [
+        ("branches: [main]", "branches: [main, feature]"),
+        ("tags: ['v*']", "tags: ['v*', 'release-*']"),
+        (
+            "  workflow_dispatch:\n",
+            "  workflow_dispatch:\n  release:\n    types: [published]\n",
+        ),
+        ("    tags: ['v*']\n", "    tags: ['v*']\n    paths: ['**']\n"),
+    ],
+)
+def test_dv_extra_branches_tags_or_triggers_fail_policy(
+    mutation: tuple[str, str],
+) -> None:
+    module = _load_script()
+    dv, closeout, dv_script, closeout_script = _actual_texts()
+    old, new = mutation
+    assert old in dv
+    mutated = dv.replace(old, new, 1)
+    errors = module.validate_policy(mutated, closeout, dv_script, closeout_script)
+    assert any("trigger" in error.lower() for error in errors)
+
+
+@pytest.mark.parametrize(
+    "mutation",
+    [
+        ("branches: [main]", "branches: [main, feature]"),
+        (
+            "  workflow_dispatch:\n",
+            "  workflow_dispatch:\n  release:\n    types: [published]\n",
+        ),
+        ("    branches: [main]\n", "    branches: [main]\n    tags: ['v*']\n"),
+    ],
+)
+def test_closeout_extra_branches_tags_or_triggers_fail_policy(
+    mutation: tuple[str, str],
+) -> None:
+    module = _load_script()
+    dv, closeout, dv_script, closeout_script = _actual_texts()
+    old, new = mutation
+    assert old in closeout
+    mutated = closeout.replace(old, new, 1)
+    errors = module.validate_policy(dv, mutated, dv_script, closeout_script)
+    assert any("trigger" in error.lower() for error in errors)
 
 
 def test_checkout_step_policy() -> None:

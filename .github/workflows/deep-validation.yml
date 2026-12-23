@@ -51,6 +51,7 @@ jobs:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}/attempts/${{ github.run_attempt }}
         run: |
           set -euo pipefail
+          STATUS_SHA="${STATUS_SHA:-}"
           if [ -z "${STATUS_SHA}" ] || ! printf '%s' "${STATUS_SHA}" | grep -Eq '^[0-9a-f]{40}$'; then
             echo "::error::invalid resolved SHA"
             exit 1
@@ -138,7 +139,7 @@ jobs:
     name: Publish final deep-validation status
     needs: [preflight, docs-validation, aggregate]
     runs-on: ubuntu-24.04
-    if: ${{ always() && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')) && needs.preflight.result == 'success' }}
+    if: ${{ always() && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')) }}
     permissions:
       statuses: write
     steps:
@@ -152,17 +153,20 @@ jobs:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}/attempts/${{ github.run_attempt }}
         run: |
           set -euo pipefail
+          STATUS_SHA="${STATUS_SHA:-}"
+          VALIDATED_SHA="${VALIDATED_SHA:-}"
+          VERDICT="${VERDICT:-}"
           if [ -z "${STATUS_SHA}" ] || ! printf '%s' "${STATUS_SHA}" | grep -Eq '^[0-9a-f]{40}$'; then
-            echo "::warning::invalid resolved SHA; recorder fails without publishing"
-            exit 1
-          fi
-          if [ -z "${VALIDATED_SHA}" ] || [ "$STATUS_SHA" != "$VALIDATED_SHA" ]; then
-            echo "::warning::validated SHA does not equal status SHA; recorder fails without publishing"
+            echo "::warning::no trustworthy resolved SHA; recorder fails without publishing"
             exit 1
           fi
           overall="failure"
           if [ "${VERDICT}" = "success" ]; then
-            overall="success"
+            if [ -z "${VALIDATED_SHA}" ] || [ "$STATUS_SHA" != "$VALIDATED_SHA" ]; then
+              echo "::warning::success verdict missing matching validated SHA; publishing failure"
+            else
+              overall="success"
+            fi
           fi
           if ! gh api -X POST "repos/${GITHUB_REPOSITORY}/statuses/${STATUS_SHA}" \
             -f state="${overall}" \

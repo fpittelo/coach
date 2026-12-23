@@ -261,7 +261,7 @@ def fact_ci(api: Any, cfg: CloseoutConfig) -> str:
     conclusion = job.get("conclusion")
     if conclusion == "success":
         run_conclusion = selected.get("conclusion")
-        if run_conclusion is None or run_conclusion == "success":
+        if run_conclusion == "success":
             return "green"
         if isinstance(run_conclusion, str):
             return "red"

@@ -37,6 +37,15 @@ EXPECTED_PERMISSIONS: dict[str, dict[str, dict[str, str]]] = {
     },
 }
 WRITER_JOBS = {("dv", "record-pending"), ("dv", "record-status")}
+DV_ALLOWED_GUARDS = frozenset(
+    {
+        "github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')",
+        "always() && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))",
+        "always() && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))"
+        " && needs.preflight.result == 'success'",
+    }
+)
+CLOSEOUT_ALLOWED_GUARDS = frozenset({"github.ref == 'refs/heads/main'"})
 
 DV_WRITE_RE = re.compile(r'(?:-X|--method)\s+(POST|PATCH|PUT|DELETE)\s+["\']([^"\']+)["\']')
 CLOSEOUT_WRITE_RE = re.compile(
@@ -56,24 +65,31 @@ def validate_permissions(workflow_name: str, job_id: str, perms: dict[str, str])
     return []
 
 
+def _normalize_guard(value: str) -> str:
+    expr = value.strip()
+    if expr.startswith("${{") and expr.endswith("}}"):
+        expr = expr[3:-2].strip()
+    return re.sub(r"\s+", " ", expr)
+
+
 def validate_ref_guard(workflow_name: str, job_id: str, if_value: str) -> list[str]:
     if not isinstance(if_value, str) or not if_value.strip():
         return [f"{workflow_name}/{job_id}: missing ref guard in job if"]
-    main_ok = re.search(r"github\.ref\s*==\s*['\"]refs/heads/main['\"]", if_value)
+    normalized = _normalize_guard(if_value)
     if workflow_name == "dv":
-        tags_ok = re.search(
-            r"startsWith\(\s*github\.ref\s*,\s*['\"]refs/tags/v['\"]\s*\)", if_value
-        )
-        if main_ok is None or tags_ok is None:
-            return [
-                f"{workflow_name}/{job_id}: ref guard must allow only refs/heads/main "
-                "and refs/tags/v*"
-            ]
-        return []
+        if normalized in DV_ALLOWED_GUARDS:
+            return []
+        return [
+            f"{workflow_name}/{job_id}: ref guard must be one of the fixed allowlisted "
+            f"expressions, got: {normalized}"
+        ]
     if workflow_name == "closeout":
-        if main_ok is None or "refs/tags" in if_value:
-            return [f"{workflow_name}/{job_id}: ref guard must allow only refs/heads/main"]
-        return []
+        if normalized in CLOSEOUT_ALLOWED_GUARDS:
+            return []
+        return [
+            f"{workflow_name}/{job_id}: ref guard must be exactly the fixed main-only "
+            f"expression, got: {normalized}"
+        ]
     return [f"{workflow_name}: unknown workflow"]
 
 
@@ -211,24 +227,97 @@ def _parse_jobs(text: str) -> dict[str, dict[str, Any]]:
     return jobs
 
 
-def _validate_triggers(dv: str, closeout: str, errors: list[str]) -> None:
-    if "pull_request" in dv:
-        errors.append("dv: pull_request trigger is forbidden")
-    if "schedule:" in dv:
-        errors.append("dv: schedule trigger is forbidden")
-    if re.search(r"branches:\s*\[\s*main\s*\]", dv) is None:
-        errors.append("dv: triggers must include main branch")
-    if re.search(r"tags:\s*\[\s*['\"]v\*['\"]\s*\]", dv) is None:
-        errors.append("dv: triggers must include v* tags")
+def _parse_inline_list(value: str) -> list[str] | None:
+    value = value.strip()
+    if not (value.startswith("[") and value.endswith("]")):
+        return None
+    inner = value[1:-1].strip()
+    if not inner:
+        return []
+    items: list[str] = []
+    for raw_item in inner.split(","):
+        item = raw_item.strip()
+        if len(item) >= 2 and item[0] == item[-1] and item[0] in ("'", '"'):
+            item = item[1:-1]
+        if not item:
+            return None
+        items.append(item)
+    return items
 
-    if "pull_request" in closeout:
-        errors.append("closeout: pull_request trigger is forbidden")
-    if "schedule:" in closeout:
-        errors.append("closeout: schedule trigger is forbidden")
-    if "tags:" in closeout:
-        errors.append("closeout: tag triggers are forbidden")
-    if re.search(r"branches:\s*\[\s*main\s*\]", closeout) is None:
-        errors.append("closeout: triggers must include main branch")
+
+def _parse_on_block(text: str) -> dict[str, dict[str, Any]]:
+    events: dict[str, dict[str, Any]] = {}
+    in_on = False
+    current_event: str | None = None
+    for raw in text.splitlines():
+        if re.match(r"^on:\s*$", raw):
+            in_on = True
+            continue
+        if not in_on:
+            continue
+        if raw and not raw[0].isspace() and not raw.startswith("#"):
+            break
+        if not raw.strip() or raw.strip().startswith("#"):
+            continue
+        indent = len(raw) - len(raw.lstrip(" "))
+        stripped = raw.strip()
+        if indent == 2:
+            match = re.match(r"^([A-Za-z0-9_-]+):\s*(.*)$", stripped)
+            if match is not None:
+                current_event = match.group(1)
+                events[current_event] = {"value": match.group(2).strip(), "keys": {}}
+        elif indent >= 4 and current_event is not None:
+            match = re.match(r"^([A-Za-z0-9_-]+):\s*(.*)$", stripped)
+            if match is not None:
+                keys = events[current_event]["keys"]
+                if isinstance(keys, dict):
+                    keys[match.group(1)] = match.group(2).strip()
+    return events
+
+
+def _validate_triggers(dv: str, closeout: str, errors: list[str]) -> None:
+    dv_events = _parse_on_block(dv)
+    if set(dv_events) != {"push", "workflow_dispatch"}:
+        errors.append(
+            "dv: trigger events must be exactly push and workflow_dispatch, got "
+            f"{sorted(dv_events)}"
+        )
+    dv_push = dv_events.get("push", {})
+    dv_keys = dv_push.get("keys") if isinstance(dv_push.get("keys"), dict) else {}
+    if set(dv_keys) != {"branches", "tags"}:
+        errors.append(
+            "dv: push trigger keys must be exactly branches and tags, got " f"{sorted(dv_keys)}"
+        )
+    dv_branches = _parse_inline_list(str(dv_keys.get("branches", "")))
+    dv_tags = _parse_inline_list(str(dv_keys.get("tags", "")))
+    if dv_branches != ["main"]:
+        errors.append(f"dv: push trigger branches must be exactly [main], got {dv_branches}")
+    if dv_tags != ["v*"]:
+        errors.append(f"dv: push trigger tags must be exactly [v*], got {dv_tags}")
+    dv_wd = dv_events.get("workflow_dispatch")
+    if dv_wd is None or dv_wd.get("value") != "" or dv_wd.get("keys"):
+        errors.append("dv: workflow_dispatch trigger must be unconditional with no inputs")
+
+    closeout_events = _parse_on_block(closeout)
+    if set(closeout_events) != {"push", "workflow_dispatch"}:
+        errors.append(
+            "closeout: trigger events must be exactly push and workflow_dispatch, got "
+            f"{sorted(closeout_events)}"
+        )
+    closeout_push = closeout_events.get("push", {})
+    closeout_keys = closeout_push.get("keys") if isinstance(closeout_push.get("keys"), dict) else {}
+    if set(closeout_keys) != {"branches"}:
+        errors.append(
+            "closeout: push trigger keys must be exactly branches, got " f"{sorted(closeout_keys)}"
+        )
+    closeout_branches = _parse_inline_list(str(closeout_keys.get("branches", "")))
+    if closeout_branches != ["main"]:
+        errors.append(
+            "closeout: push trigger branches must be exactly [main], got " f"{closeout_branches}"
+        )
+    closeout_wd = closeout_events.get("workflow_dispatch")
+    if closeout_wd is None or closeout_wd.get("value") != "" or closeout_wd.get("keys"):
+        errors.append("closeout: workflow_dispatch trigger must be unconditional with no inputs")
     if re.search(r"group:\s*dod-closeout-\$\{\{\s*github\.repository\s*\}\}", closeout) is None:
         errors.append("closeout: concurrency group must be repository-wide")
     if re.search(r"cancel-in-progress:\s*false", closeout) is None:
