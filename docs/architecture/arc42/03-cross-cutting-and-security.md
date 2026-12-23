@@ -1,11 +1,11 @@
 # 3. Cross-Cutting Concepts and Security (Partial/Draft)
 
-> **Status: partial/draft (2026-12-23, #136 Revision 1.2; updated by #137).**
-> This is **not** a complete arc42 §3 and **not** an existing baseline. It
-> records only the §1 trust-boundary/security entries and §3 risk/debt entries
-> required by #136 plus the #137 DV/DoD gate entries. Full arc42 (§1–§12 and
-> README) adoption is tracked separately by #138. The interim references in
-> `09-architecture-decisions.md` remain in force.
+> **Status: partial/draft (2026-12-23, #136 Revision 1.2).** This is **not** a
+> complete arc42 §3 and **not** an existing baseline. It records only the §1
+> trust-boundary/security entries and §3 risk/debt entries required by #136.
+> Full arc42 (§1–§12 and README) adoption is tracked separately by #138;
+> #137 later updates `03-cross-cutting-and-security.md` for DV/DoD gates. The
+> interim references in `09-architecture-decisions.md` remain in force.
 
 ## 1. Cross-cutting concepts and security
 
@@ -68,49 +68,6 @@
   long-lived `GET /sse` stream carries no request body. Changing the value or
   owning layer requires explicit security approval.
 
-### Durable Deep Validation and DoD closeout signals (#137)
-
-- `deep-validation.yml` runs only for `refs/heads/main` and `refs/tags/v*`, with
-  the ref guard applied to every job including the always-run recorder. Annotated
-  tags are peeled to their commit; the commit must belong to `main`; checkout,
-  docs validation, run evidence, and the durable `deep-validation` commit status
-  all use that resolved SHA. The final recorder asserts that the validated SHA
-  equals the status SHA.
-- Docs validation retains the digest-pinned docs-validator image in the hardened
-  container (non-root, read-only rootfs, dropped capabilities, no-new-privileges,
-  no network, CPU/memory/tmpfs limits) and validates exactly Coach's pinned
-  documentation set: `README.md`, `docs/user_guide.md`, ADR 0001, arc42 `09`, and
-  arc42 `03`. Missing or renamed pinned files fail.
-- DV publishes `pending` before revalidation and a latest-wins final verdict
-  after it: `success` only when every required DV job result is exactly
-  `success`; skipped, cancelled, unknown, malformed, or unreadable evidence is
-  `failure`. Status writers have only `statuses: write`, no checkout, and no
-  repository code; a publication failure fails the recorder. `target_url` binds
-  the verdict to the exact DV run attempt, and closeout compares canonical run
-  identity, `head_sha`, and `run_attempt`/conclusion to prevent stale-green
-  reuse. Readers select the latest status by greatest numeric id.
-- `dod-closeout.yml` is report-only (always exits 0, never a merge gate) and
-  verifies on the exact trunk SHA: one-parent squash commit with exactly one
-  pushed commit and one merged `main` PR (unknown on dispatch); the actual
-  `ci.yaml` workflow run's `Test & Lint` job; the latest `deep-validation`
-  status bound to the latest DV run attempt; formal current-PR-head `APPROVED`
-  by `devfpittelo` (login and id `327061373`, non-self, not invalidated by a
-  later changes-requested/dismissal); and a unique same-owner/same-repository
-  closing-issue linkage with `totalCount == 1`.
-- The closeout comment body contains only validated SHAs, numeric IDs, fixed
-  labels, and allowlisted verdict enums. It is upserted only on an exact leading
-  marker owned by the workflow bot, with full pagination and duplicate or
-  read-failure no-write behavior; the workflow uses repository-wide
-  serialization (`cancel-in-progress: false`) and re-checks that the SHA is still
-  current `main` before writing. Dispatch is verification-only when a green fact
-  cannot be evidenced and never degrades an existing valid signal.
-- `ci.yaml` statically validates this workflow policy: fixed ref guards,
-  least-privilege permissions, isolated status writers, no `secrets.*` usage,
-  non-persisted checkout credentials, fixed `deep-validation` context and
-  validated SHA, and allowlisted commit-status/issue-comment write endpoints.
-  Unexpected permissions or write surfaces fail CI. Neither signal workflow is
-  a branch-protection required check.
-
 ## 3. Risks and technical debt (partial)
 
 - **Stateful HTTP session residual risk.** Streamable HTTP keeps stateful
@@ -138,17 +95,6 @@
   (`mcp`/`mcp-types` 2.2.x, `certifi` 2026.10.19+, `opentelemetry-api`
   1.45.2+, `black` 26.10.1+, `filelock` 4.3.0+) are enforced through
   `uv.lock`; transitive floors are not separately expressed in
-  `pyproject.toml`. Full arc42 adoption remains tracked by #138. This file is
-  an honest partial draft until that follow-up lands.
-- **DV and DoD closeout are signals, not merge gates.** `deep-validation` and
-  `dod-closeout` must never become branch-protection required checks. A red
-  current-trunk DV pauses new dispatches under MADR-0028; closeout only reports
-  and `@scrum-master` remains the DoD authority.
-- **Pre-DV merge SHAs remain unverified.** Historical trunk SHAs created before
-  DV existed (e.g. the #136 merge) have no durable DV evidence and stay
-  `status::review`; no arbitrary-ref/temp-branch backfill or manual green is
-  authorized without a separate security-approved procedure.
-- **Dispatch and replay evidence limits.** `workflow_dispatch` lacks
-  pushed-commit evidence and is verification-only when a green fact is
-  unavailable; stale replay never overwrites a newer signal because closeout
-  re-checks current `main` immediately before writing.
+  `pyproject.toml`. Full arc42 adoption remains tracked by #138, and DV/DoD
+  workflow gates remain tracked by #137. This file is an honest partial draft
+  until those follow-ups land.
