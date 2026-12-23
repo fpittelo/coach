@@ -4,7 +4,7 @@
 > complete arc42 §3 and **not** an existing baseline. It records only the §1
 > trust-boundary/security entries and §3 risk/debt entries required by #136.
 > Full arc42 (§1–§12 and README) adoption is tracked separately by #138;
-> #137 later updates `09-architecture-decisions.md` for DV/DoD gates. The
+> #137 later updates `03-cross-cutting-and-security.md` for DV/DoD gates. The
 > interim references in `09-architecture-decisions.md` remain in force.
 
 ## 1. Cross-cutting concepts and security
@@ -50,9 +50,9 @@
 ### Frozen CI, audit, and container gates
 
 - CI installs pinned **uv 0.11.17** and runs one frozen runtime+dev environment
-  (`uv sync --frozen --extra dev`); Ruff, Black, isort, mypy `--strict .`,
-  pytest with `-W error` and the 80% coverage floor, and pip-audit all run
-  through `uv run --frozen --extra dev`.
+  (`uv sync --frozen --extra dev`); Ruff, Black, isort,
+  `mypy --strict src/coach_mcp`, pytest with `-W error` and the 80% coverage
+  floor, and pip-audit all run through `uv run --frozen --extra dev`.
 - The dependency audit exports the frozen runtime+dev closure from `uv.lock`
   and runs OSV `pip-audit --strict --no-deps` with **zero findings and no
   ignore list**.

@@ -320,11 +320,18 @@ Edit your `claude_desktop_config.json`:
 
 #### Local Python stdio
 
+Replace `/path/to/coach` with the local clone path; no `.venv` activation is
+required.
+
 ```json
 {
   "mcpServers": {
     "coach": {
-      "command": "coach-mcp",
+      "command": "uv",
+      "args": [
+        "--directory", "/path/to/coach",
+        "run", "--frozen", "--extra", "dev", "coach-mcp"
+      ],
       "env": {
         "INTERVALS_API_KEY": "your_api_key_here",
         "INTERVALS_ATHLETE_ID": "0",
@@ -368,8 +375,11 @@ Add the server to your `opencode.json` (typically in `~/.config/opencode/opencod
 {
   "mcpServers": {
     "coach": {
-      "command": "coach-mcp",
-      "args": [],
+      "command": "uv",
+      "args": [
+        "--directory", "/path/to/coach",
+        "run", "--frozen", "--extra", "dev", "coach-mcp"
+      ],
       "env": {
         "INTERVALS_API_KEY": "your_api_key_here",
         "INTERVALS_ATHLETE_ID": "0",
@@ -393,7 +403,11 @@ Most generic MCP clients accept the same `command` + `env` stdio configuration a
 {
   "mcpServers": {
     "coach": {
-      "command": "coach-mcp",
+      "command": "uv",
+      "args": [
+        "--directory", "/path/to/coach",
+        "run", "--frozen", "--extra", "dev", "coach-mcp"
+      ],
       "env": {
         "INTERVALS_API_KEY": "your_api_key_here",
         "INTERVALS_ATHLETE_ID": "0",
@@ -631,7 +645,7 @@ Cooldown
 - When debugging, capture `stderr` separately:
 
 ```bash
-coach-mcp 2> coach-mcp.log
+uv run --frozen --extra dev coach-mcp 2> coach-mcp.log
 ```
 
 ### 8.4 Docker networking
@@ -659,7 +673,7 @@ coach-mcp 2> coach-mcp.log
 - **Use `.env` files** for local development, but never commit secrets.
 - **Pin image tags** in production (`ghcr.io/fpittelo/coach:prod` or a SHA) instead of `latest`.
 - **Run as non-root** in containers; the image already uses `UID 10001`.
-- **Keep dependencies updated** by rebuilding the image after `pyproject.toml` changes.
+- **Keep dependencies updated** by regenerating `uv.lock` with pinned uv 0.11.17 (`uv lock`) after any `pyproject.toml` or dependency change, reviewing the lock diff, and only then rebuilding the image.
 - **Monitor rate-limit headers** returned by Intervals.icu (`X-RateLimit-Remaining`) if building automation.
 
 ---

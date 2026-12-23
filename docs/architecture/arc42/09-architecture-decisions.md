@@ -33,4 +33,4 @@
   (residual risks, dev-mode warning, unused SDK client paths, consumer-owned
   controls, dependency/documentation debt). It is **not** an existing §3
   baseline; full arc42 adoption is tracked by #138, and #137 later updates
-  this file for DV/DoD gates.
+  `03-cross-cutting-and-security.md` for DV/DoD gates.
