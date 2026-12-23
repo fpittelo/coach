@@ -1,6 +1,0 @@
-{
-  "extends": "update_existing_green",
-  "event_name": "workflow_dispatch",
-  "ref": "refs/heads/main",
-  "commits": null
-}

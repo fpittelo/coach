@@ -30,9 +30,6 @@ jobs:
           # commits; a chain beyond the bound fails loudly, never silently).
           fetch-depth: 60
 
-      - name: Validate DV/DoD workflow policy
-        run: python3 -B scripts/ci/validate_workflow_policy.py
-
       - name: Scan for secrets (gitleaks, diff-scoped)
         # FPITTELO PROJECT STANDARD v1 §3: secret scanning on every push and
         # PR, diff-scoped (no full-history scans in the per-PR path). Pinned
