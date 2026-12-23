@@ -1,0 +1,103 @@
+{
+  "repo": {"owner": "fpittelo", "name": "coach"},
+  "sha": "1111111111111111111111111111111111111111",
+  "event_name": "push",
+  "ref": "refs/heads/main",
+  "commits": [
+    {
+      "id": "1111111111111111111111111111111111111111",
+      "message": "sensitive commit message text"
+    }
+  ],
+  "run_id": 777,
+  "main_sha": "1111111111111111111111111111111111111111",
+  "commit": {
+    "sha": "1111111111111111111111111111111111111111",
+    "parents": [{"sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}],
+    "commit": {"message": "sensitive commit message text"}
+  },
+  "commit_pulls": [{"number": 12}],
+  "pulls": {
+    "12": {
+      "number": 12,
+      "merged": true,
+      "merged_at": "2026-12-23T12:00:00Z",
+      "merge_commit_sha": "1111111111111111111111111111111111111111",
+      "base": {"ref": "main"},
+      "head": {"sha": "2222222222222222222222222222222222222222"},
+      "user": {"login": "fpittelo", "id": 111},
+      "body": "sensitive PR body text"
+    }
+  },
+  "reviews": {
+    "12": [
+      {
+        "id": 1001,
+        "user": {"login": "devfpittelo", "id": 327061373},
+        "state": "APPROVED",
+        "commit_id": "2222222222222222222222222222222222222222",
+        "submitted_at": "2026-12-23T11:00:00Z",
+        "body": "sensitive review text"
+      }
+    ]
+  },
+  "statuses": [
+    {
+      "id": 9002,
+      "state": "success",
+      "context": "deep-validation",
+      "target_url": "https://github.com/fpittelo/coach/actions/runs/500/attempts/1",
+      "description": "deep-validation success"
+    }
+  ],
+  "workflow_runs": {
+    "ci.yaml": [
+      {
+        "id": 600,
+        "run_number": 60,
+        "run_attempt": 1,
+        "head_sha": "1111111111111111111111111111111111111111",
+        "status": "completed",
+        "conclusion": "success",
+        "path": ".github/workflows/ci.yaml"
+      }
+    ],
+    "deep-validation.yml": [
+      {
+        "id": 500,
+        "run_number": 50,
+        "run_attempt": 1,
+        "head_sha": "1111111111111111111111111111111111111111",
+        "status": "completed",
+        "conclusion": "success",
+        "path": ".github/workflows/deep-validation.yml"
+      }
+    ]
+  },
+  "jobs": {
+    "600": [
+      {
+        "id": 700,
+        "run_id": 600,
+        "run_attempt": 1,
+        "head_sha": "1111111111111111111111111111111111111111",
+        "name": "Test & Lint",
+        "status": "completed",
+        "conclusion": "success"
+      }
+    ]
+  },
+  "closing_issues": {
+    "12": {
+      "totalCount": 1,
+      "nodes": [
+        {
+          "number": 42,
+          "repository": {"name": "coach", "owner": {"login": "fpittelo"}}
+        }
+      ]
+    }
+  },
+  "comments": [],
+  "failures": []
+}

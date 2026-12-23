@@ -1,0 +1,4 @@
+{
+  "extends": "green_full",
+  "failures": ["list_issue_comments"]
+}

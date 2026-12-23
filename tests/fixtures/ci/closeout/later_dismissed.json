@@ -1,0 +1,23 @@
+{
+  "extends": "green_full",
+  "reviews": {
+    "12": [
+      {
+        "id": 1001,
+        "user": {"login": "devfpittelo", "id": 327061373},
+        "state": "APPROVED",
+        "commit_id": "2222222222222222222222222222222222222222",
+        "submitted_at": "2026-12-23T11:00:00Z",
+        "body": "sensitive review text"
+      },
+      {
+        "id": 1002,
+        "user": {"login": "devfpittelo", "id": 327061373},
+        "state": "DISMISSED",
+        "commit_id": "2222222222222222222222222222222222222222",
+        "submitted_at": "2026-12-23T12:00:00Z",
+        "body": "sensitive review text"
+      }
+    ]
+  }
+}
