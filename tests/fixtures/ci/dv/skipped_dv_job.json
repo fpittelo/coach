@@ -1,0 +1,14 @@
+{
+  "preflight": {
+    "result": "success",
+    "outputs": {
+      "sha": "1111111111111111111111111111111111111111"
+    }
+  },
+  "docs-validation": {
+    "result": "skipped",
+    "outputs": {
+      "validated_sha": "1111111111111111111111111111111111111111"
+    }
+  }
+}

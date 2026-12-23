@@ -1,0 +1,43 @@
+name: DoD Closeout Signal
+
+# Report-only DoD closeout signal (#137, MADR-0028). It never closes issues,
+# never writes labels or commit statuses, always exits 0, and must not be added
+# to branch-protection required checks. The only write endpoint is the
+# issue-comment POST/PATCH performed by scripts/ci/dod_closeout.py.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: dod-closeout-${{ github.repository }}
+  cancel-in-progress: false
+
+jobs:
+  closeout-signal:
+    name: DoD closeout signal (report-only)
+    runs-on: ubuntu-24.04
+    if: ${{ github.ref == 'refs/heads/main' }}
+    permissions:
+      contents: read
+      pull-requests: read
+      statuses: read
+      actions: read
+      issues: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Verify DoD facts and upsert signal comment
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ github.sha }}
+          EVENT_NAME: ${{ github.event_name }}
+          REF: ${{ github.ref }}
+          COMMITS_JSON: ${{ toJSON(github.event.commits) }}
+          RUN_ID: ${{ github.run_id }}
+          POLL_INTERVAL: "30"
+          MAX_POLLS: "40"
+        run: python3 -B scripts/ci/dod_closeout.py

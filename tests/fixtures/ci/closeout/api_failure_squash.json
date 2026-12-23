@@ -1,0 +1,4 @@
+{
+  "extends": "green_full",
+  "failures": ["get_commit"]
+}

@@ -1,0 +1,6 @@
+{
+  "extends": "green_full",
+  "event_name": "workflow_dispatch",
+  "ref": "refs/heads/feature/example",
+  "commits": []
+}
