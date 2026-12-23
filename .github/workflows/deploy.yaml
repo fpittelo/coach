@@ -62,7 +62,8 @@ jobs:
         id: meta
         uses: docker/metadata-action@v6
         with:
-          images: ghcr.io/${{ github.repository }}
+          # Coordinate pinned so a GitHub repository rename does not move the image.
+          images: ghcr.io/fpittelo/coach
           tags: |
             type=raw,value=${{ steps.env.outputs.tag }}
             type=sha,prefix=

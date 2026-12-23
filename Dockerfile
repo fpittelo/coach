@@ -30,8 +30,8 @@ LABEL org.opencontainers.image.title="coach-mcp" \
       org.opencontainers.image.authors="Frederic Pitteloud" \
       org.opencontainers.image.vendor="fpittelo" \
       org.opencontainers.image.licenses="GPL-3.0-or-later" \
-      org.opencontainers.image.source="https://github.com/fpittelo/coach" \
-      org.opencontainers.image.documentation="https://github.com/fpittelo/coach/blob/main/README.md"
+      org.opencontainers.image.source="https://github.com/fpittelo/intervals-api-mcp" \
+      org.opencontainers.image.documentation="https://github.com/fpittelo/intervals-api-mcp/blob/main/README.md"
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
