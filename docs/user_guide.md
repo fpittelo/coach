@@ -171,7 +171,7 @@ secrets:
 
 ## 4. Deployment Methods
 
-Coach MCP ships as OCI images to the [GitHub Container Registry](https://github.com/fpittelo/coach/pkgs/container/coach). Per [ADR 0001](adr/0001-local-docker-only-deployment-on-vidar.md), the only ratified deployment is **local-Docker-only on VIDAR**: the server runs as a sidecar container beside [coach-web](https://github.com/fpittelo/coach-web) on an internal Docker network, with no published host ports. Cloud or remote hosting is explicitly out of scope.
+Coach MCP ships as OCI images to the [GitHub Container Registry](https://github.com/fpittelo/intervals-api-mcp/pkgs/container/coach). Per [ADR 0001](adr/0001-local-docker-only-deployment-on-vidar.md), the only ratified deployment is **local-Docker-only on VIDAR**: the server runs as a sidecar container beside [coach-web](https://github.com/fpittelo/coach-web) on an internal Docker network, with no published host ports. Cloud or remote hosting is explicitly out of scope.
 
 Two ways to run the server:
 
@@ -187,8 +187,8 @@ runtime+dev environment:
 
 ```bash
 # Clone the repository
-git clone https://github.com/fpittelo/coach.git
-cd coach
+git clone https://github.com/fpittelo/intervals-api-mcp.git
+cd intervals-api-mcp
 
 # Install pinned uv and sync the frozen environment
 python -m pip install "uv==0.11.17"

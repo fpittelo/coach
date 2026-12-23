@@ -11,6 +11,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Changed
 
 - Documentation aligned with the FPITTELO PROJECT STANDARD v1 (lean README with architecture schema, `CHANGELOG.md`, `CONTRIBUTING.md`; displaced content relocated into `docs/`) and diff-scoped gitleaks secret scanning added to CI (fpittelo/opencode-home-config#192).
+- Repository renamed from `coach` to `intervals-api-mcp`; the deploy image coordinate is pinned to `ghcr.io/fpittelo/coach` (#133).
 
 ## [0.6.2] - 2026-10-11
 
