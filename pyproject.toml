@@ -13,7 +13,7 @@ authors = [
     { name = "Frederic Pitteloud", email = "fpittelo@users.noreply.github.com" },
 ]
 dependencies = [
-    "mcp[cli]>=2.0.0",
+    "mcp[cli]>=2.2.0,<2.3.0",
     "httpx>=0.27.0",
     "pydantic>=2.7.0",
     "pydantic-settings>=2.2.0",
@@ -44,9 +44,6 @@ packages = ["src/coach_mcp"]
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
 testpaths = ["tests"]
-filterwarnings = [
-    "ignore:Field 'lifespan' has an incomplete definition",
-]
 
 [tool.ruff]
 line-length = 100

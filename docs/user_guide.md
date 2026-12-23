@@ -180,34 +180,23 @@ Two ways to run the server:
 
 ### 4.1 Local development (stdio)
 
-#### Using `uv` (recommended)
+#### Using `uv` (pinned, frozen environment)
+
+Install the pinned `uv` toolchain (0.11.17), then sync and run the frozen
+runtime+dev environment:
 
 ```bash
 # Clone the repository
 git clone https://github.com/fpittelo/coach.git
 cd coach
 
-# Create virtual environment and install
-uv venv --python 3.11
-source .venv/bin/activate
-uv pip install -e ".[dev]"
+# Install pinned uv and sync the frozen environment
+python -m pip install "uv==0.11.17"
+uv sync --frozen --extra dev
 
 # Run the server (stdio)
-INTERVALS_API_KEY="your_api_key" INTERVALS_ATHLETE_ID="0" coach-mcp
-```
-
-#### Using `pip`
-
-```bash
-python -m venv .venv
-source .venv/bin/activate
-pip install -e ".[dev]"
-
-# Run via installed CLI
-coach-mcp
-
-# Or run the module directly
-python -m coach_mcp.server
+INTERVALS_API_KEY="your_api_key" INTERVALS_ATHLETE_ID="0" \
+  uv run --frozen --extra dev coach-mcp
 ```
 
 #### Ad-hoc container run (optional)
@@ -224,10 +213,10 @@ docker run -i --rm \
 
 ```bash
 # Run linting
-ruff check .
+uv run --frozen --extra dev ruff check .
 
 # Run tests
-pytest -v --cov=src/coach_mcp tests/
+uv run --frozen --extra dev pytest -W error --cov=src/coach_mcp --cov-fail-under=80 tests/
 ```
 
 ### 4.2 Production topology on VIDAR (sidecar, no host ports)
@@ -679,10 +668,10 @@ coach-mcp 2> coach-mcp.log
 
 ```bash
 # Local stdio
-coach-mcp
+uv run --frozen --extra dev coach-mcp
 
 # Local HTTP
-coach-mcp   # with MCP_TRANSPORT=streamable_http
+uv run --frozen --extra dev coach-mcp   # with MCP_TRANSPORT=streamable_http
 
 # Docker stdio (dev-lane tag)
 docker run -i --rm -e INTERVALS_API_KEY=... ghcr.io/fpittelo/coach:dev
@@ -691,8 +680,8 @@ docker run -i --rm -e INTERVALS_API_KEY=... ghcr.io/fpittelo/coach:dev
 # ghcr.io/fpittelo/coach@sha256:… — consumed via the coach-web lane compose
 
 # Lint & test
-ruff check .
-pytest -v --cov=src/coach_mcp tests/
+uv run --frozen --extra dev ruff check .
+uv run --frozen --extra dev pytest -W error --cov=src/coach_mcp --cov-fail-under=80 tests/
 ```
 
 ---
