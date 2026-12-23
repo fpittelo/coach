@@ -153,6 +153,7 @@ def _has_top_level_permissions(text: str) -> bool:
 def _parse_job_block(lines: list[str]) -> dict[str, Any]:
     if_value = ""
     permissions: dict[str, str] = {}
+    needs: list[str] = []
     steps: list[str] = []
     in_permissions = False
     in_steps = False
@@ -172,6 +173,15 @@ def _parse_job_block(lines: list[str]) -> dict[str, Any]:
                 if_value = stripped[3:].strip()
             elif stripped.startswith("permissions:"):
                 in_permissions = True
+            elif stripped.startswith("needs:"):
+                raw_needs = stripped[len("needs:") :].strip()
+                if raw_needs.startswith("["):
+                    parsed_needs = _parse_inline_list(raw_needs)
+                    needs = parsed_needs if parsed_needs is not None else []
+                elif raw_needs:
+                    needs = [raw_needs]
+                else:
+                    needs = []
             elif stripped.startswith("steps:"):
                 in_steps = True
             continue
@@ -193,7 +203,13 @@ def _parse_job_block(lines: list[str]) -> dict[str, Any]:
                 continue
     if current is not None:
         steps.append("\n".join(current))
-    return {"if": if_value, "permissions": permissions, "steps": steps}
+    return {
+        "if": if_value,
+        "permissions": permissions,
+        "needs": needs,
+        "steps": steps,
+        "body": "\n".join(lines),
+    }
 
 
 def _parse_jobs(text: str) -> dict[str, dict[str, Any]]:
@@ -243,6 +259,28 @@ def _parse_inline_list(value: str) -> list[str] | None:
             return None
         items.append(item)
     return items
+
+
+NEEDS_OUTPUT_REFERENCE_RE = re.compile(r"needs\.([A-Za-z0-9_-]+)\.outputs\.[A-Za-z0-9_-]+")
+
+
+def validate_needs_output_dependencies(
+    workflow_name: str, jobs: dict[str, dict[str, Any]]
+) -> list[str]:
+    errors: list[str] = []
+    for job_id, job in jobs.items():
+        raw_needs = job.get("needs")
+        needs = raw_needs if isinstance(raw_needs, list) else []
+        body = job.get("body")
+        if not isinstance(body, str):
+            continue
+        for ref_job in sorted(set(NEEDS_OUTPUT_REFERENCE_RE.findall(body))):
+            if ref_job not in needs:
+                errors.append(
+                    f"{workflow_name}/{job_id}: needs.{ref_job}.outputs reference requires a "
+                    f"direct dependency in needs (needs={needs})"
+                )
+    return errors
 
 
 def _parse_on_block(text: str) -> dict[str, dict[str, Any]]:
@@ -359,6 +397,7 @@ def validate_policy(
         errors.extend(validate_ref_guard("dv", job_id, job["if"]))
         errors.extend(validate_checkout_steps(job_id, job["steps"]))
         errors.extend(validate_isolation("dv", job_id, job["steps"]))
+    errors.extend(validate_needs_output_dependencies("dv", dv_jobs))
 
     closeout_jobs = _parse_jobs(closeout_yaml)
     if tuple(sorted(closeout_jobs)) != tuple(sorted(EXPECTED_JOBS["closeout"])):
@@ -371,6 +410,7 @@ def validate_policy(
         errors.extend(validate_permissions("closeout", job_id, job["permissions"]))
         errors.extend(validate_ref_guard("closeout", job_id, job["if"]))
         errors.extend(validate_checkout_steps(job_id, job["steps"]))
+    errors.extend(validate_needs_output_dependencies("closeout", closeout_jobs))
 
     if re.search(r"DV_CONTEXT:\s*deep-validation\s*$", dv_yaml, re.MULTILINE) is None:
         errors.append("dv: fixed deep-validation status context is missing")

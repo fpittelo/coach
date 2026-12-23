@@ -67,7 +67,7 @@ jobs:
 
   docs-validation:
     name: Docs validation (hardened container)
-    needs: record-pending
+    needs: [preflight, record-pending]
     runs-on: ubuntu-24.04
     if: ${{ github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v') }}
     permissions:

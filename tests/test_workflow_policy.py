@@ -237,3 +237,45 @@ def test_write_endpoint_allowlist() -> None:
     assert module.validate_closeout_writes(
         ok_closeout + '\ngh("api", "-X", "POST", f"repos/{repo}/statuses/{sha}")'
     )
+
+
+def test_every_needs_outputs_reference_has_direct_dependency() -> None:
+    module = _load_script()
+    dv, closeout, dv_script, closeout_script = _actual_texts()
+    assert module.validate_policy(dv, closeout, dv_script, closeout_script) == []
+    former_defect = "    needs: [preflight, record-pending]"
+    assert former_defect in dv
+    mutated = dv.replace(former_defect, "    needs: record-pending", 1)
+    errors = module.validate_policy(mutated, closeout, dv_script, closeout_script)
+    assert any(
+        "docs-validation" in error
+        and "needs.preflight.outputs" in error
+        and "direct dependency" in error
+        for error in errors
+    )
+
+
+def test_docs_validation_directly_needs_preflight_and_record_pending() -> None:
+    text = DV_PATH.read_text(encoding="utf-8")
+    assert "    needs: [preflight, record-pending]" in text
+
+
+def test_indirect_needs_outputs_reference_is_rejected() -> None:
+    module = _load_script()
+    jobs = {
+        "preflight": {"needs": [], "body": ""},
+        "record-pending": {"needs": ["preflight"], "body": ""},
+        "docs-validation": {
+            "needs": ["record-pending"],
+            "body": "ref: ${{ needs.preflight.outputs.sha }}",
+        },
+    }
+    errors = module.validate_needs_output_dependencies("dv", jobs)
+    assert any(
+        "docs-validation" in error
+        and "needs.preflight.outputs" in error
+        and "direct dependency" in error
+        for error in errors
+    )
+    jobs["docs-validation"]["needs"] = ["preflight", "record-pending"]
+    assert module.validate_needs_output_dependencies("dv", jobs) == []
